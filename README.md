@@ -1,13 +1,13 @@
 # 🩺 Breast Cancer Diagnosis Predictor
 
-An end-to-end machine learning project: train a classifier, serve it through a
-REST API, and interact with it through a web UI — the full path from raw data
-to a usable application.
+An end-to-end machine learning project: train a classifier, serve it, and
+interact with it through a web UI — the full path from raw data to a usable
+application.
 
-<p align="left">
-  <img alt="Python" src="https://img.shields.io/badge/python-3.10%2B-blue.svg">
-  <img alt="License" src="https://img.shields.io/badge/license-MIT-green.svg">
-</p>
+<img width="1898" height="922" alt="image" src="https://github.com/user-attachments/assets/1654eead-0d11-45d3-abcf-e8f0560d690a" />
+
+
+🔗 **Live demo:  https://cancer-diagnosis-predictor-procet.streamlit.app/
 
 ## What it does
 
@@ -17,13 +17,31 @@ along with a confidence score. It's trained on the well-known
 [Wisconsin Breast Cancer dataset](https://scikit-learn.org/stable/datasets/toy_dataset.html#breast-cancer-wisconsin-diagnostic-dataset)
 (569 samples), reaching ~98% accuracy with a simple logistic regression model.
 
-## Architecture
+## Two ways to run this project
+
+This repo intentionally includes two versions of the app, to show two
+different things:
+
+| | `app/streamlit_standalone.py` | `app/streamlit_app.py` |
+|---|---|---|
+| **What it shows** | A simple, self-contained deployment | A proper client-server architecture |
+| **How it works** | Trains the model in-process and predicts locally — no network calls | Calls a separate FastAPI backend over HTTP for every prediction |
+| **What you need to run it** | Just Streamlit | Both the FastAPI server *and* Streamlit, running at the same time |
+| **Where it's deployed** | ✅ This is the version behind the live demo link above | Local / self-hosted only |
+
+The standalone version exists because deploying a separate backend service
+usually requires a hosting provider that asks for phone/card verification,
+which isn't accessible everywhere. The API version stays in the repo because
+it's the more realistic, production-style architecture — a real REST API
+with request validation, a `/health` endpoint, and Swagger docs.
+
+## Architecture (API version)
 
 ```
 ┌─────────────────┐      HTTP POST /predict      ┌──────────────────┐
 │  Streamlit app   │ ────────────────────────────▶│   FastAPI backend │
-│  (app/streamlit_  │◀──────────────────────────── │   (api/main.py)   │
-│   app.py)         │        JSON response         │                   │
+│  (streamlit_app.  │◀──────────────────────────── │   (api/main.py)   │
+│   py)             │        JSON response         │                   │
 └─────────────────┘                              └────────┬──────────┘
                                                             │ loads
                                                             ▼
@@ -37,47 +55,49 @@ along with a confidence score. It's trained on the well-known
 - **`src/train_model.py`** — loads the data, trains a scikit-learn pipeline
   (StandardScaler + LogisticRegression, or RandomForest), evaluates it, and
   saves the fitted pipeline + metrics to `models/`.
+- **`src/schemas.py`** — shared Pydantic request/response models for the API.
 - **`api/main.py`** — a FastAPI service that loads the trained pipeline and
   exposes `/predict` and `/health` endpoints.
-- **`app/streamlit_app.py`** — a browser UI with sliders for all 30 features
-  that calls the API and displays the diagnosis.
-- **`tests/`** — pytest tests for both the model logic and the API, with no
-  manual setup required.
+- **`app/streamlit_app.py`** — browser UI that calls the FastAPI backend.
+- **`app/streamlit_standalone.py`** — browser UI that trains/predicts locally,
+  no backend required. **This is what's deployed live.**
+- **`tests/`** — pytest tests for both the model logic and the API.
 
 ## Project structure
 
 ```
 cancer-diagnosis-predictor/
 ├── src/
-│   ├── train_model.py     # training pipeline
-│   └── schemas.py         # shared Pydantic request/response models
+│   ├── train_model.py         # training pipeline
+│   └── schemas.py             # shared Pydantic request/response models
 ├── api/
-│   └── main.py            # FastAPI app
+│   └── main.py                # FastAPI app
 ├── app/
-│   └── streamlit_app.py   # Streamlit frontend
-├── models/                # generated: model.joblib, metrics.json, feature_names.json
+│   ├── streamlit_app.py       # frontend that calls the FastAPI backend
+│   └── streamlit_standalone.py # self-contained frontend (used for the live demo)
+├── models/                    # generated: model.joblib, metrics.json, feature_names.json
 ├── tests/
 │   ├── test_train_model.py
 │   └── test_api.py
 ├── requirements.txt
 ├── Dockerfile
+├── LICENSE
 └── README.md
 ```
 
 ## Running it on your own machine
 
-You'll need **Python 3.10+**. These steps work the same on macOS, Linux, and
-Windows (using `python` instead of `python3` on Windows, and `venv\Scripts\activate`
-instead of `source venv/bin/activate`).
+You'll need **Python 3.10+**.
 
 ### 1. Clone the repo and set up a virtual environment
 
 ```bash
-git clone https://github.com/<your-username>/cancer-diagnosis-predictor.git
+git clone https://github.com/RamtinBabaei/cancer-diagnosis-predictor.git
 cd cancer-diagnosis-predictor
 
-python3 -m venv venv
-source venv/bin/activate        # on Windows: venv\Scripts\activate
+python -m venv venv
+venv\Scripts\Activate.ps1        # Windows PowerShell
+# source venv/bin/activate       # macOS/Linux
 ```
 
 ### 2. Install dependencies
@@ -86,63 +106,52 @@ source venv/bin/activate        # on Windows: venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 3. Train the model
+### 3a. Run the standalone version (simplest)
 
-This downloads nothing from the internet — the dataset ships with
-scikit-learn — and takes a few seconds.
+```bash
+streamlit run app/streamlit_standalone.py
+```
+
+That's it — opens at `http://localhost:8501`, no other setup needed.
+
+### 3b. Or run the full API + frontend version
+
+Train the model first (creates `models/model.joblib`):
 
 ```bash
 python src/train_model.py
 ```
 
-You should see output like:
-
-```
-Training logistic_regression on 455 samples (30 features)...
-Evaluation metrics: {'accuracy': 0.9825, 'precision': 0.9861, ...}
-Artifacts saved to .../models
-```
-
-This creates `models/model.joblib`, `models/feature_names.json`, and
-`models/metrics.json`.
-
-### 4. Start the API (in one terminal)
+Then, in **one terminal**, start the API:
 
 ```bash
 uvicorn api.main:app --reload
 ```
 
-Open **http://127.0.0.1:8000/docs** to see and try the interactive Swagger
-documentation directly in your browser.
+Open **http://127.0.0.1:8000/docs** to try the interactive Swagger docs.
 
-### 5. Start the Streamlit app (in a second terminal)
-
-Keep the API running, open a **new terminal**, activate the same virtual
-environment, and run:
+In a **second terminal** (same virtual environment), start the frontend:
 
 ```bash
 streamlit run app/streamlit_app.py
 ```
 
-This opens **http://localhost:8501** in your browser, where you can adjust
-the sliders (or click "Load a random sample from the dataset" in the
-sidebar) and click **Predict**.
+Both must stay running at the same time for this version to work.
 
-### 6. Run the tests
+### 4. Run the tests
 
 ```bash
 pytest -v
 ```
 
-## Running with Docker (API only)
+## Running the API with Docker
 
 ```bash
 docker build -t cancer-diagnosis-api .
 docker run -p 8000:8000 cancer-diagnosis-api
 ```
 
-Then visit http://localhost:8000/docs. (The Streamlit app still runs
-separately with `streamlit run app/streamlit_app.py` and points at this API.)
+Then visit http://localhost:8000/docs.
 
 ## Notes
 
@@ -158,9 +167,9 @@ separately with `streamlit run app/streamlit_app.py` and points at this API.)
 - Add a second model (e.g. SVM or gradient boosting) and compare metrics
 - Add SHAP or permutation-importance explanations to show *why* the model
   made a given prediction
-- Containerize the Streamlit app as well, and orchestrate both services with
-  `docker-compose`
 - Add a GitHub Actions workflow to run `pytest` automatically on every push
+- Containerize the Streamlit app as well and orchestrate both services with
+  `docker-compose`, for anyone who does have access to a backend host
 
 ## License
 
